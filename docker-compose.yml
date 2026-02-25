@@ -3,40 +3,17 @@ name: matrix-element-call
 networks:
   matrix:
     name: matrix
+  proxy:
+    external: true
+    name: proxy
 
 volumes:
   postgres_data:
   synapse_data:
 
 services:
-  reverse-proxy:
-    image: nginx:1.27-alpine
-    restart: unless-stopped
-    depends_on:
-      - synapse
-      - lk-jwt
-      - livekit
-      - element-web
-      - element-call
-    ports:
-      - "${PUBLIC_HTTP_PORT:-8080}:80"
-      - "${PUBLIC_HTTPS_PORT:-8443}:443"
-      - "${PUBLIC_FEDERATION_PORT:-8448}:8448"
-    environment:
-      MATRIX_SERVER_NAME: ${MATRIX_SERVER_NAME}
-      MATRIX_RTC_HOSTNAME: ${MATRIX_RTC_HOSTNAME}
-      MATRIX_BASE_URL: ${MATRIX_BASE_URL}
-      MATRIX_RTC_BASE_URL: ${MATRIX_RTC_BASE_URL}
-      ELEMENT_WEB_HOSTNAME: ${ELEMENT_WEB_HOSTNAME}
-      ELEMENT_CALL_HOSTNAME: ${ELEMENT_CALL_HOSTNAME}
-    volumes:
-      - ./proxy/nginx.conf.template:/etc/nginx/templates/default.conf.template:ro
-      - ./secrets/tls:/etc/nginx/tls:ro
-    networks:
-      - matrix
-
   postgres:
-    image: postgres:16-alpine
+    image: postgres:18.2-alpine
     restart: unless-stopped
     environment:
       POSTGRES_DB: ${POSTGRES_DB}
@@ -49,14 +26,14 @@ services:
       - matrix
 
   redis:
-    image: redis:7-alpine
+    image: redis:8.6.0-alpine
     restart: unless-stopped
     command: ["redis-server", "--appendonly", "yes", "--save", "60", "1"]
     networks:
       - matrix
 
   synapse:
-    image: ghcr.io/element-hq/synapse:latest
+    image: ghcr.io/element-hq/synapse:v1.146.0
     restart: unless-stopped
     depends_on:
       - postgres
@@ -68,23 +45,18 @@ services:
     volumes:
       - synapse_data:/data
       - ./generated/synapse/homeserver.yaml:/data/homeserver.yaml:ro
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=proxy
+      - traefik.http.routers.synapse.rule=Host(`${MATRIX_SERVER_NAME}`) && (PathPrefix(`/_matrix`) || PathPrefix(`/_synapse/client`))
+      - traefik.http.routers.synapse.entrypoints=web
+      - traefik.http.services.synapse.loadbalancer.server.port=8008
     networks:
       - matrix
-
-  livekit:
-    image: livekit/livekit-server:v1.9.11
-    restart: unless-stopped
-    command: ["--config", "/etc/livekit.yaml"]
-    ports:
-      - "${LIVEKIT_TCP_PORT:-7881}:7881/tcp"
-      - "${LIVEKIT_UDP_RANGE:-50000-50100}:${LIVEKIT_UDP_RANGE:-50000-50100}/udp"
-    volumes:
-      - ./generated/livekit/livekit.yaml:/etc/livekit.yaml:ro
-    networks:
-      - matrix
+      - proxy
 
   lk-jwt:
-    image: ghcr.io/element-hq/lk-jwt-service:latest
+    image: ghcr.io/element-hq/lk-jwt-service:0.4.1
     restart: unless-stopped
     depends_on:
       - synapse
@@ -95,23 +67,67 @@ services:
       LIVEKIT_KEY: ${LIVEKIT_KEY}
       LIVEKIT_SECRET: ${LIVEKIT_SECRET}
       LIVEKIT_FULL_ACCESS_HOMESERVERS: ${MATRIX_SERVER_NAME}
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=proxy
+      - traefik.http.routers.lkjwt.rule=Host(`${MATRIX_RTC_HOSTNAME}`) && PathPrefix(`/livekit/jwt`)
+      - traefik.http.routers.lkjwt.entrypoints=web
+      - traefik.http.routers.lkjwt.middlewares=lkjwt-strip
+      - traefik.http.middlewares.lkjwt-strip.stripprefix.prefixes=/livekit/jwt
+      - traefik.http.services.lkjwt.loadbalancer.server.port=8080
     networks:
       - matrix
+      - proxy
 
   element-web:
-    image: ghcr.io/element-hq/element-web:latest
+    image: ghcr.io/element-hq/element-web:v1.12.10
     restart: unless-stopped
     environment:
       ELEMENT_WEB_PORT: 8080
     volumes:
       - ./generated/element-web/config.json:/app/config.json:ro
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=proxy
+      - traefik.http.routers.element-web.rule=Host(`${ELEMENT_WEB_HOSTNAME}`)
+      - traefik.http.routers.element-web.entrypoints=web
+      - traefik.http.services.element-web.loadbalancer.server.port=8080
     networks:
       - matrix
+      - proxy
 
   element-call:
-    image: ghcr.io/element-hq/element-call:latest
+    image: ghcr.io/element-hq/element-call:v0.16.3
     restart: unless-stopped
     volumes:
       - ./generated/element-call/config.json:/app/config.json:ro
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=proxy
+      - traefik.http.routers.element-call.rule=Host(`${ELEMENT_CALL_HOSTNAME}`)
+      - traefik.http.routers.element-call.entrypoints=web
+      - traefik.http.services.element-call.loadbalancer.server.port=8080
     networks:
       - matrix
+      - proxy
+
+  livekit:
+    image: livekit/livekit-server:v1.9.11
+    restart: unless-stopped
+    command: ["--config", "/etc/livekit.yaml"]
+    ports:
+      - "${LIVEKIT_TCP_PORT:-7881}:7881/tcp"
+      - "${LIVEKIT_UDP_RANGE:-50000-50100}:${LIVEKIT_UDP_RANGE:-50000-50100}/udp"
+    volumes:
+      - ./generated/livekit/livekit.yaml:/etc/livekit.yaml:ro
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=proxy
+      - traefik.http.routers.livekit.rule=Host(`${MATRIX_RTC_HOSTNAME}`) && PathPrefix(`/livekit/sfu`)
+      - traefik.http.routers.livekit.entrypoints=web
+      - traefik.http.routers.livekit.middlewares=livekit-strip
+      - traefik.http.middlewares.livekit-strip.stripprefix.prefixes=/livekit/sfu
+      - traefik.http.services.livekit.loadbalancer.server.port=7880
+    networks:
+      - matrix
+      - proxy

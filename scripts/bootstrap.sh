@@ -36,20 +36,28 @@ append_default_if_missing() {
   fi
 }
 
-HTTPS_PORT="$(grep -E '^PUBLIC_HTTPS_PORT=' "$ENV_FILE" | sed -E 's/^PUBLIC_HTTPS_PORT=//' || true)"
+append_default_if_missing "PROXY_SCHEME" "http"
+append_default_if_missing "PROXY_PORT" "3001"
+
+PROXY_PORT="$(grep -E '^PROXY_PORT=' "$ENV_FILE" | sed -E 's/^PROXY_PORT=//' || true)"
+PROXY_SCHEME="$(grep -E '^PROXY_SCHEME=' "$ENV_FILE" | sed -E 's/^PROXY_SCHEME=//' || true)"
 MATRIX_HOST="$(grep -E '^MATRIX_SERVER_NAME=' "$ENV_FILE" | sed -E 's/^MATRIX_SERVER_NAME=//' || true)"
 RTC_HOST="$(grep -E '^MATRIX_RTC_HOSTNAME=' "$ENV_FILE" | sed -E 's/^MATRIX_RTC_HOSTNAME=//' || true)"
 
-if [[ -z "$HTTPS_PORT" ]]; then
-  HTTPS_PORT=8443
+if [[ -z "$PROXY_PORT" ]]; then
+  PROXY_PORT=3001
+fi
+
+if [[ -z "$PROXY_SCHEME" ]]; then
+  PROXY_SCHEME=http
 fi
 
 if [[ -n "$MATRIX_HOST" ]]; then
-  append_default_if_missing "MATRIX_BASE_URL" "https://${MATRIX_HOST}:${HTTPS_PORT}"
+  append_default_if_missing "MATRIX_BASE_URL" "${PROXY_SCHEME}://${MATRIX_HOST}:${PROXY_PORT}"
 fi
 
 if [[ -n "$RTC_HOST" ]]; then
-  append_default_if_missing "MATRIX_RTC_BASE_URL" "https://${RTC_HOST}:${HTTPS_PORT}"
+  append_default_if_missing "MATRIX_RTC_BASE_URL" "${PROXY_SCHEME}://${RTC_HOST}:${PROXY_PORT}"
 fi
 
 set -a
@@ -61,8 +69,7 @@ mkdir -p \
   "$ROOT_DIR/generated/synapse" \
   "$ROOT_DIR/generated/livekit" \
   "$ROOT_DIR/generated/element-web" \
-  "$ROOT_DIR/generated/element-call" \
-  "$ROOT_DIR/secrets/tls"
+  "$ROOT_DIR/generated/element-call"
 
 cat > "$ROOT_DIR/generated/synapse/homeserver.yaml" <<EOF
 server_name: "${MATRIX_SERVER_NAME}"
@@ -188,15 +195,6 @@ cat > "$ROOT_DIR/generated/element-web/config.json" <<EOF
     "brand": "Element Call"
   }
 }
-EOF
-
-cat > "$ROOT_DIR/secrets/tls/README.txt" <<EOF
-Place production TLS certs here before starting the stack:
-- $ROOT_DIR/secrets/tls/fullchain.pem
-- $ROOT_DIR/secrets/tls/privkey.pem
-
-If you're using an external reverse proxy/LB for TLS termination,
-remove the reverse-proxy service TLS responsibilities and proxy to internal services instead.
 EOF
 
 echo "Bootstrap complete. Generated config files and secrets-backed .env values."
