@@ -1,0 +1,116 @@
+name: matrix-element-call
+
+networks:
+  matrix:
+    name: matrix
+
+volumes:
+  postgres_data:
+  synapse_data:
+
+services:
+  reverse-proxy:
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    depends_on:
+      - synapse
+      - lk-jwt
+      - livekit
+      - element-web
+      - element-call
+    ports:
+      - "${PUBLIC_HTTP_PORT:-8080}:80"
+      - "${PUBLIC_HTTPS_PORT:-8443}:443"
+      - "${PUBLIC_FEDERATION_PORT:-8448}:8448"
+    environment:
+      MATRIX_SERVER_NAME: ${MATRIX_SERVER_NAME}
+      MATRIX_RTC_HOSTNAME: ${MATRIX_RTC_HOSTNAME}
+      MATRIX_BASE_URL: ${MATRIX_BASE_URL}
+      MATRIX_RTC_BASE_URL: ${MATRIX_RTC_BASE_URL}
+      ELEMENT_WEB_HOSTNAME: ${ELEMENT_WEB_HOSTNAME}
+      ELEMENT_CALL_HOSTNAME: ${ELEMENT_CALL_HOSTNAME}
+    volumes:
+      - ./proxy/nginx.conf.template:/etc/nginx/templates/default.conf.template:ro
+      - ./secrets/tls:/etc/nginx/tls:ro
+    networks:
+      - matrix
+
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - matrix
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes", "--save", "60", "1"]
+    networks:
+      - matrix
+
+  synapse:
+    image: ghcr.io/element-hq/synapse:latest
+    restart: unless-stopped
+    depends_on:
+      - postgres
+      - redis
+    environment:
+      SYNAPSE_CONFIG_PATH: /data/homeserver.yaml
+      UID: 0
+      GID: 0
+    volumes:
+      - synapse_data:/data
+      - ./generated/synapse/homeserver.yaml:/data/homeserver.yaml:ro
+    networks:
+      - matrix
+
+  livekit:
+    image: livekit/livekit-server:v1.9.11
+    restart: unless-stopped
+    command: ["--config", "/etc/livekit.yaml"]
+    ports:
+      - "${LIVEKIT_TCP_PORT:-7881}:7881/tcp"
+      - "${LIVEKIT_UDP_RANGE:-50000-50100}:${LIVEKIT_UDP_RANGE:-50000-50100}/udp"
+    volumes:
+      - ./generated/livekit/livekit.yaml:/etc/livekit.yaml:ro
+    networks:
+      - matrix
+
+  lk-jwt:
+    image: ghcr.io/element-hq/lk-jwt-service:latest
+    restart: unless-stopped
+    depends_on:
+      - synapse
+      - livekit
+    environment:
+      LIVEKIT_JWT_PORT: 8080
+      LIVEKIT_URL: ${MATRIX_RTC_BASE_URL}/livekit/sfu
+      LIVEKIT_KEY: ${LIVEKIT_KEY}
+      LIVEKIT_SECRET: ${LIVEKIT_SECRET}
+      LIVEKIT_FULL_ACCESS_HOMESERVERS: ${MATRIX_SERVER_NAME}
+    networks:
+      - matrix
+
+  element-web:
+    image: ghcr.io/element-hq/element-web:latest
+    restart: unless-stopped
+    environment:
+      ELEMENT_WEB_PORT: 8080
+    volumes:
+      - ./generated/element-web/config.json:/app/config.json:ro
+    networks:
+      - matrix
+
+  element-call:
+    image: ghcr.io/element-hq/element-call:latest
+    restart: unless-stopped
+    volumes:
+      - ./generated/element-call/config.json:/app/config.json:ro
+    networks:
+      - matrix

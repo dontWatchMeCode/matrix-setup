@@ -1,0 +1,4 @@
+.env
+secrets/tls/fullchain.pem
+secrets/tls/privkey.pem
+generated/
