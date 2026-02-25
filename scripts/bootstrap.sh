@@ -101,6 +101,7 @@ signing_key_path: "/data/${MATRIX_SERVER_NAME}.signing.key"
 
 trusted_key_servers:
   - server_name: "matrix.org"
+suppress_key_server_warning: true
 
 experimental_features:
   msc3266_enabled: true
