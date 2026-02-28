@@ -57,6 +57,21 @@ append_or_set_env_value() {
 	fi
 }
 
+prepare_file_target() {
+	local path="$1"
+	mkdir -p "$(dirname "$path")"
+	if [[ -d "$path" ]]; then
+		if [[ -z "$(ls -A "$path")" ]]; then
+			rmdir "$path"
+			echo "Removed empty directory at file path: $path"
+		else
+			echo "ERROR: expected file path but found non-empty directory: $path" >&2
+			echo "Please move or remove it, then rerun bootstrap." >&2
+			exit 1
+		fi
+	fi
+}
+
 CURRENT_VOLUME_BASE_DIR="$(grep -E '^VOLUME_BASE_DIR=' "$ENV_FILE" | sed -E 's/^VOLUME_BASE_DIR=//' || true)"
 DEFAULT_VOLUME_BASE_DIR="."
 
@@ -118,6 +133,11 @@ mkdir -p \
 	"$HOST_BASE_DIR/generated/element-call" \
 	"$HOST_BASE_DIR/synapse_data" \
 	"$HOST_BASE_DIR/postgres_data"
+
+prepare_file_target "$HOST_BASE_DIR/generated/synapse/homeserver.yaml"
+prepare_file_target "$HOST_BASE_DIR/generated/livekit/livekit.yaml"
+prepare_file_target "$HOST_BASE_DIR/generated/element-call/config.json"
+prepare_file_target "$HOST_BASE_DIR/generated/element-web/config.json"
 
 cat >"$HOST_BASE_DIR/generated/synapse/homeserver.yaml" <<EOF
 server_name: "${MATRIX_SERVER_NAME}"
