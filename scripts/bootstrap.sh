@@ -5,20 +5,20 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 ENV_FILE="$ROOT_DIR/.env"
 
 if [[ ! -f "$ENV_FILE" ]]; then
-  cp "$ROOT_DIR/.env.example" "$ENV_FILE"
-  echo "Created $ENV_FILE from .env.example"
+	cp "$ROOT_DIR/.env.example" "$ENV_FILE"
+	echo "Created $ENV_FILE from .env.example"
 fi
 
 replace_if_placeholder() {
-  local key="$1"
-  local value
-  value="$(grep -E "^${key}=" "$ENV_FILE" | sed -E "s/^${key}=//" || true)"
-  if [[ "$value" == "__CHANGE_ME__" || -z "$value" ]]; then
-    local generated
-    generated="$(openssl rand -hex 32)"
-    sed -i "s|^${key}=.*|${key}=${generated}|" "$ENV_FILE"
-    echo "Generated ${key}"
-  fi
+	local key="$1"
+	local value
+	value="$(grep -E "^${key}=" "$ENV_FILE" | sed -E "s/^${key}=//" || true)"
+	if [[ "$value" == "__CHANGE_ME__" || -z "$value" ]]; then
+		local generated
+		generated="$(openssl rand -hex 32)"
+		sed -i "s|^${key}=.*|${key}=${generated}|" "$ENV_FILE"
+		echo "Generated ${key}"
+	fi
 }
 
 replace_if_placeholder "POSTGRES_PASSWORD"
@@ -28,16 +28,45 @@ replace_if_placeholder "SYNAPSE_FORM_SECRET"
 replace_if_placeholder "LIVEKIT_SECRET"
 
 append_default_if_missing() {
-  local key="$1"
-  local value="$2"
-  if ! grep -qE "^${key}=" "$ENV_FILE"; then
-    printf "\n%s=%s\n" "$key" "$value" >> "$ENV_FILE"
-    echo "Added default ${key}"
-  fi
+	local key="$1"
+	local value="$2"
+	if ! grep -qE "^${key}=" "$ENV_FILE"; then
+		printf "\n%s=%s\n" "$key" "$value" >>"$ENV_FILE"
+		echo "Added default ${key}"
+	fi
 }
 
 append_default_if_missing "PROXY_SCHEME" "http"
 append_default_if_missing "PROXY_PORT" "3001"
+append_default_if_missing "VOLUME_BASE_DIR" "."
+
+set_env_value() {
+	local key="$1"
+	local value="$2"
+	local escaped_value
+	escaped_value="$(printf '%s' "$value" | sed -e 's/[\\&]/\\\\&/g')"
+	sed -i "s|^${key}=.*|${key}=${escaped_value}|" "$ENV_FILE"
+}
+
+CURRENT_VOLUME_BASE_DIR="$(grep -E '^VOLUME_BASE_DIR=' "$ENV_FILE" | sed -E 's/^VOLUME_BASE_DIR=//' || true)"
+DEFAULT_VOLUME_BASE_DIR="."
+
+if [[ -t 0 ]]; then
+	read -r -p "Volume base directory [${DEFAULT_VOLUME_BASE_DIR}]: " VOLUME_BASE_DIR_INPUT
+else
+	VOLUME_BASE_DIR_INPUT=""
+fi
+
+if [[ -z "$VOLUME_BASE_DIR_INPUT" ]]; then
+	if [[ -t 0 ]]; then
+		VOLUME_BASE_DIR_INPUT="$DEFAULT_VOLUME_BASE_DIR"
+	else
+		VOLUME_BASE_DIR_INPUT="${CURRENT_VOLUME_BASE_DIR:-$DEFAULT_VOLUME_BASE_DIR}"
+	fi
+fi
+
+set_env_value "VOLUME_BASE_DIR" "$VOLUME_BASE_DIR_INPUT"
+echo "Using VOLUME_BASE_DIR=${VOLUME_BASE_DIR_INPUT}"
 
 PROXY_PORT="$(grep -E '^PROXY_PORT=' "$ENV_FILE" | sed -E 's/^PROXY_PORT=//' || true)"
 PROXY_SCHEME="$(grep -E '^PROXY_SCHEME=' "$ENV_FILE" | sed -E 's/^PROXY_SCHEME=//' || true)"
@@ -45,19 +74,19 @@ MATRIX_HOST="$(grep -E '^MATRIX_SERVER_NAME=' "$ENV_FILE" | sed -E 's/^MATRIX_SE
 RTC_HOST="$(grep -E '^MATRIX_RTC_HOSTNAME=' "$ENV_FILE" | sed -E 's/^MATRIX_RTC_HOSTNAME=//' || true)"
 
 if [[ -z "$PROXY_PORT" ]]; then
-  PROXY_PORT=3001
+	PROXY_PORT=3001
 fi
 
 if [[ -z "$PROXY_SCHEME" ]]; then
-  PROXY_SCHEME=http
+	PROXY_SCHEME=http
 fi
 
 if [[ -n "$MATRIX_HOST" ]]; then
-  append_default_if_missing "MATRIX_BASE_URL" "${PROXY_SCHEME}://${MATRIX_HOST}:${PROXY_PORT}"
+	append_default_if_missing "MATRIX_BASE_URL" "${PROXY_SCHEME}://${MATRIX_HOST}:${PROXY_PORT}"
 fi
 
 if [[ -n "$RTC_HOST" ]]; then
-  append_default_if_missing "MATRIX_RTC_BASE_URL" "${PROXY_SCHEME}://${RTC_HOST}:${PROXY_PORT}"
+	append_default_if_missing "MATRIX_RTC_BASE_URL" "${PROXY_SCHEME}://${RTC_HOST}:${PROXY_PORT}"
 fi
 
 set -a
@@ -65,13 +94,23 @@ set -a
 source "$ENV_FILE"
 set +a
 
-mkdir -p \
-  "$ROOT_DIR/generated/synapse" \
-  "$ROOT_DIR/generated/livekit" \
-  "$ROOT_DIR/generated/element-web" \
-  "$ROOT_DIR/generated/element-call"
+if [[ "$VOLUME_BASE_DIR" == "." ]]; then
+	HOST_BASE_DIR="$ROOT_DIR"
+elif [[ "$VOLUME_BASE_DIR" = /* ]]; then
+	HOST_BASE_DIR="$VOLUME_BASE_DIR"
+else
+	HOST_BASE_DIR="$ROOT_DIR/$VOLUME_BASE_DIR"
+fi
 
-cat > "$ROOT_DIR/generated/synapse/homeserver.yaml" <<EOF
+mkdir -p \
+	"$HOST_BASE_DIR/generated/synapse" \
+	"$HOST_BASE_DIR/generated/livekit" \
+	"$HOST_BASE_DIR/generated/element-web" \
+	"$HOST_BASE_DIR/generated/element-call" \
+	"$HOST_BASE_DIR/synapse_data" \
+	"$HOST_BASE_DIR/postgres_data"
+
+cat >"$HOST_BASE_DIR/generated/synapse/homeserver.yaml" <<EOF
 server_name: "${MATRIX_SERVER_NAME}"
 public_baseurl: "${MATRIX_BASE_URL}/"
 pid_file: /data/homeserver.pid
@@ -133,7 +172,7 @@ EOF
 LIVEKIT_UDP_START="${LIVEKIT_UDP_RANGE%-*}"
 LIVEKIT_UDP_END="${LIVEKIT_UDP_RANGE#*-}"
 
-cat > "$ROOT_DIR/generated/livekit/livekit.yaml" <<EOF
+cat >"$HOST_BASE_DIR/generated/livekit/livekit.yaml" <<EOF
 port: 7880
 bind_addresses:
   - "0.0.0.0"
@@ -148,7 +187,7 @@ room:
   auto_create: false
 EOF
 
-cat > "$ROOT_DIR/generated/element-call/config.json" <<EOF
+cat >"$HOST_BASE_DIR/generated/element-call/config.json" <<EOF
 {
   "default_server_config": {
     "m.homeserver": {
@@ -165,7 +204,7 @@ cat > "$ROOT_DIR/generated/element-call/config.json" <<EOF
 }
 EOF
 
-cat > "$ROOT_DIR/generated/element-web/config.json" <<EOF
+cat >"$HOST_BASE_DIR/generated/element-web/config.json" <<EOF
 {
   "default_server_config": {
     "m.homeserver": {
@@ -197,4 +236,4 @@ cat > "$ROOT_DIR/generated/element-web/config.json" <<EOF
 }
 EOF
 
-echo "Bootstrap complete. Generated config files and secrets-backed .env values."
+echo "Bootstrap complete. Generated files under $HOST_BASE_DIR and updated .env values."
