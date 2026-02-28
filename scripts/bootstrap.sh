@@ -206,7 +206,8 @@ rc_delayed_event_mgmt:
   per_second: 1
   burst_count: 20
 
-enable_registration: false
+enable_registration: true
+registration_requires_token: true
 report_stats: false
 serve_server_wellknown: true
 serve_client_wellknown: true
