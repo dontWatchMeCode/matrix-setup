@@ -45,6 +45,15 @@ services:
       - traefik.http.routers.synapse.rule=Host(`${MATRIX_SERVER_NAME}`) && (PathPrefix(`/_matrix`) || PathPrefix(`/_synapse/client`) || PathPrefix(`/.well-known/matrix`))
       - traefik.http.routers.synapse.entrypoints=web
       - traefik.http.services.synapse.loadbalancer.server.port=8008
+      - traefik.http.routers.synapse-admin-api.rule=Host(`${MATRIX_SERVER_NAME}`) && PathPrefix(`/_synapse/admin`)
+      - traefik.http.routers.synapse-admin-api.entrypoints=web
+      - traefik.http.routers.synapse-admin-api.service=synapse
+      - traefik.http.routers.synapse-admin-api.middlewares=synapse-admin-cors
+      - traefik.http.middlewares.synapse-admin-cors.headers.accesscontrolalloworiginlist=https://${SYNAPSE_ADMIN_HOSTNAME}
+      - traefik.http.middlewares.synapse-admin-cors.headers.accesscontrolallowmethods=GET,POST,PUT,PATCH,DELETE,OPTIONS
+      - traefik.http.middlewares.synapse-admin-cors.headers.accesscontrolallowheaders=Authorization,Content-Type,Accept,Origin,User-Agent
+      - traefik.http.middlewares.synapse-admin-cors.headers.accesscontrolmaxage=100
+      - traefik.http.middlewares.synapse-admin-cors.headers.addvaryheader=true
     networks:
       - matrix
       - proxy
