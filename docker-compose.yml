@@ -1,5 +1,3 @@
-name: matrix-element-call
-
 networks:
   matrix:
     name: matrix
