@@ -2,7 +2,6 @@
 
 This setup is designed for an external Traefik container:
 - No TLS termination in this stack
-- Single proxy port (`PROXY_PORT`, default `3001`)
 - Services are attached to external Docker network `proxy`
 
 Services:
@@ -28,10 +27,10 @@ docker compose up -d
 Open required firewall ports (default values):
 
 ```bash
-sudo ufw allow 3001/tcp && sudo ufw allow 7881/tcp && sudo ufw allow 50000:50100/udp
+sudo ufw allow 443/tcp && sudo ufw allow 7881/tcp && sudo ufw allow 50000:50100/udp
 ```
 
-If you changed `PROXY_PORT`, `LIVEKIT_TCP_PORT`, or `LIVEKIT_UDP_RANGE` in `.env`, use those values instead.
+If you changed `LIVEKIT_TCP_PORT` or `LIVEKIT_UDP_RANGE` in `.env`, use those values instead.
 
 ## 4) Create first admin user
 
@@ -43,11 +42,11 @@ docker compose exec synapse register_new_matrix_user \
 
 ## Routing model
 
-- `http://$MATRIX_SERVER_NAME:$PROXY_PORT` -> Synapse (`/_matrix`, `/_synapse/client`)
-- `http://$MATRIX_RTC_HOSTNAME:$PROXY_PORT/livekit/jwt` -> lk-jwt-service
-- `http://$MATRIX_RTC_HOSTNAME:$PROXY_PORT/livekit/sfu` -> LiveKit
-- `http://$ELEMENT_WEB_HOSTNAME:$PROXY_PORT` -> Element Web
-- `http://$ELEMENT_CALL_HOSTNAME:$PROXY_PORT` -> Element Call
+- `https://$MATRIX_SERVER_NAME` -> Synapse (`/_matrix`, `/_synapse/client`)
+- `https://$MATRIX_RTC_HOSTNAME/livekit/jwt` -> lk-jwt-service
+- `https://$MATRIX_RTC_HOSTNAME/livekit/sfu` -> LiveKit
+- `https://$ELEMENT_WEB_HOSTNAME` -> Element Web
+- `https://$ELEMENT_CALL_HOSTNAME` -> Element Call
 
 ## Generated files
 
@@ -58,4 +57,4 @@ docker compose exec synapse register_new_matrix_user \
 
 ## Important note
 
-This is HTTP-only internal proxy mode. For internet-facing deployments, put TLS in front (or re-enable TLS termination in-proxy).
+This stack expects HTTPS hostnames at the edge proxy and uses those in generated client configs.

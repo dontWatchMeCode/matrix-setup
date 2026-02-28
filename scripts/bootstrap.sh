@@ -36,9 +36,6 @@ append_default_if_missing() {
 	fi
 }
 
-append_default_if_missing "PROXY_SCHEME" "http"
-append_default_if_missing "PROXY_PORT" "3001"
-
 set_env_value() {
 	local key="$1"
 	local value="$2"
@@ -92,25 +89,15 @@ fi
 append_or_set_env_value "VOLUME_BASE_DIR" "$VOLUME_BASE_DIR_INPUT"
 echo "Using VOLUME_BASE_DIR=${VOLUME_BASE_DIR_INPUT}"
 
-PROXY_PORT="$(grep -E '^PROXY_PORT=' "$ENV_FILE" | sed -E 's/^PROXY_PORT=//' || true)"
-PROXY_SCHEME="$(grep -E '^PROXY_SCHEME=' "$ENV_FILE" | sed -E 's/^PROXY_SCHEME=//' || true)"
 MATRIX_HOST="$(grep -E '^MATRIX_SERVER_NAME=' "$ENV_FILE" | sed -E 's/^MATRIX_SERVER_NAME=//' || true)"
 RTC_HOST="$(grep -E '^MATRIX_RTC_HOSTNAME=' "$ENV_FILE" | sed -E 's/^MATRIX_RTC_HOSTNAME=//' || true)"
 
-if [[ -z "$PROXY_PORT" ]]; then
-	PROXY_PORT=3001
-fi
-
-if [[ -z "$PROXY_SCHEME" ]]; then
-	PROXY_SCHEME=http
-fi
-
 if [[ -n "$MATRIX_HOST" ]]; then
-	append_or_set_env_value "MATRIX_BASE_URL" "${PROXY_SCHEME}://${MATRIX_HOST}:${PROXY_PORT}"
+	append_or_set_env_value "MATRIX_BASE_URL" "https://${MATRIX_HOST}"
 fi
 
 if [[ -n "$RTC_HOST" ]]; then
-	append_or_set_env_value "MATRIX_RTC_BASE_URL" "${PROXY_SCHEME}://${RTC_HOST}:${PROXY_PORT}"
+	append_or_set_env_value "MATRIX_RTC_BASE_URL" "https://${RTC_HOST}"
 fi
 
 set -a
