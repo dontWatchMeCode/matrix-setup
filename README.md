@@ -13,26 +13,9 @@ Services:
 
 ## 1) Prepare
 
-1. Create/edit env:
-   ```bash
-   cd current
-   cp .env.example .env
-   ```
-2. Set hostnames and proxy settings in `.env`:
-   - `MATRIX_SERVER_NAME`
-   - `MATRIX_RTC_HOSTNAME`
-   - `ELEMENT_WEB_HOSTNAME`
-   - `ELEMENT_CALL_HOSTNAME`
-   - `PROXY_SCHEME`
-   - `PROXY_PORT`
-3. Ensure the external Docker network exists:
-   ```bash
-   docker network create proxy
-   ```
-4. Run bootstrap:
-   ```bash
-   ./scripts/bootstrap.sh
-   ```
+```bash
+./scripts/bootstrap.sh
+```
 
 ## 2) Start
 
@@ -40,7 +23,17 @@ Services:
 docker compose up -d
 ```
 
-## 3) Create first admin user
+## 3) Firewall (UFW)
+
+Open required firewall ports (default values):
+
+```bash
+sudo ufw allow 3001/tcp && sudo ufw allow 7881/tcp && sudo ufw allow 50000:50100/udp
+```
+
+If you changed `PROXY_PORT`, `LIVEKIT_TCP_PORT`, or `LIVEKIT_UDP_RANGE` in `.env`, use those values instead.
+
+## 4) Create first admin user
 
 ```bash
 docker compose exec synapse register_new_matrix_user \
