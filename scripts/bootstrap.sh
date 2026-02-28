@@ -94,6 +94,7 @@ RTC_HOST="$(grep -E '^MATRIX_RTC_HOSTNAME=' "$ENV_FILE" | sed -E 's/^MATRIX_RTC_
 
 if [[ -n "$MATRIX_HOST" ]]; then
 	append_or_set_env_value "MATRIX_BASE_URL" "https://${MATRIX_HOST}"
+	append_default_if_missing "SYNAPSE_ADMIN_HOSTNAME" "admin.${MATRIX_HOST}"
 fi
 
 if [[ -n "$RTC_HOST" ]]; then
@@ -117,6 +118,7 @@ mkdir -p \
 	"$HOST_BASE_DIR/generated/synapse" \
 	"$HOST_BASE_DIR/generated/livekit" \
 	"$HOST_BASE_DIR/generated/element-web" \
+	"$HOST_BASE_DIR/generated/synapse-admin" \
 	"$HOST_BASE_DIR/generated/element-call" \
 	"$HOST_BASE_DIR/synapse_data" \
 	"$HOST_BASE_DIR/postgres_data"
@@ -125,6 +127,7 @@ prepare_file_target "$HOST_BASE_DIR/generated/synapse/homeserver.yaml"
 prepare_file_target "$HOST_BASE_DIR/generated/livekit/livekit.yaml"
 prepare_file_target "$HOST_BASE_DIR/generated/element-call/config.json"
 prepare_file_target "$HOST_BASE_DIR/generated/element-web/config.json"
+prepare_file_target "$HOST_BASE_DIR/generated/synapse-admin/config.json"
 
 cat >"$HOST_BASE_DIR/generated/synapse/homeserver.yaml" <<EOF
 server_name: "${MATRIX_SERVER_NAME}"
@@ -277,6 +280,12 @@ cat >"$HOST_BASE_DIR/generated/element-web/config.json" <<EOF
     "participant_limit": 50,
     "brand": "Element Call"
   }
+}
+EOF
+
+cat >"$HOST_BASE_DIR/generated/synapse-admin/config.json" <<EOF
+{
+  "restrictBaseUrl": "${MATRIX_BASE_URL}"
 }
 EOF
 

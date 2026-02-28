@@ -9,6 +9,7 @@ Services:
 - MatrixRTC backend (LiveKit + lk-jwt-service)
 - Element Web
 - Element Call (`ghcr.io/element-hq/element-call`)
+- Synapse Admin (`awesometechnologies/synapse-admin`)
 
 ## 1) Prepare
 
@@ -47,6 +48,7 @@ docker compose exec synapse register_new_matrix_user \
 - `https://$MATRIX_RTC_HOSTNAME/livekit/sfu` -> LiveKit
 - `https://$ELEMENT_WEB_HOSTNAME` -> Element Web
 - `https://$ELEMENT_CALL_HOSTNAME` -> Element Call
+- `https://$SYNAPSE_ADMIN_HOSTNAME` -> Synapse Admin
 
 ## Generated files
 
@@ -54,6 +56,7 @@ docker compose exec synapse register_new_matrix_user \
 - `generated/livekit/livekit.yaml`
 - `generated/element-web/config.json`
 - `generated/element-call/config.json`
+- `generated/synapse-admin/config.json`
 
 ## Important note
 
