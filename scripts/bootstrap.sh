@@ -183,6 +183,11 @@ rc_delayed_event_mgmt:
 enable_registration: false
 report_stats: false
 serve_server_wellknown: true
+serve_client_wellknown: true
+extra_well_known_client_content:
+  "org.matrix.msc4143.rtc_foci":
+    - type: livekit
+      livekit_service_url: "${MATRIX_RTC_BASE_URL}/livekit/jwt"
 EOF
 
 LIVEKIT_UDP_START="${LIVEKIT_UDP_RANGE%-*}"
