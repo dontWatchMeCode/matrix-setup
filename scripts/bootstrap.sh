@@ -38,7 +38,6 @@ append_default_if_missing() {
 
 append_default_if_missing "PROXY_SCHEME" "http"
 append_default_if_missing "PROXY_PORT" "3001"
-append_default_if_missing "VOLUME_BASE_DIR" "."
 
 set_env_value() {
 	local key="$1"
@@ -48,24 +47,34 @@ set_env_value() {
 	sed -i "s|^${key}=.*|${key}=${escaped_value}|" "$ENV_FILE"
 }
 
+append_or_set_env_value() {
+	local key="$1"
+	local value="$2"
+	if grep -qE "^${key}=" "$ENV_FILE"; then
+		set_env_value "$key" "$value"
+	else
+		printf "\n%s=%s\n" "$key" "$value" >>"$ENV_FILE"
+	fi
+}
+
 CURRENT_VOLUME_BASE_DIR="$(grep -E '^VOLUME_BASE_DIR=' "$ENV_FILE" | sed -E 's/^VOLUME_BASE_DIR=//' || true)"
 DEFAULT_VOLUME_BASE_DIR="."
 
-if [[ -t 0 ]]; then
-	read -r -p "Volume base directory [${DEFAULT_VOLUME_BASE_DIR}]: " VOLUME_BASE_DIR_INPUT
-else
-	VOLUME_BASE_DIR_INPUT=""
-fi
-
-if [[ -z "$VOLUME_BASE_DIR_INPUT" ]]; then
+if [[ -z "$CURRENT_VOLUME_BASE_DIR" ]]; then
 	if [[ -t 0 ]]; then
-		VOLUME_BASE_DIR_INPUT="$DEFAULT_VOLUME_BASE_DIR"
+		read -r -p "Volume base directory [${DEFAULT_VOLUME_BASE_DIR}]: " VOLUME_BASE_DIR_INPUT
 	else
-		VOLUME_BASE_DIR_INPUT="${CURRENT_VOLUME_BASE_DIR:-$DEFAULT_VOLUME_BASE_DIR}"
+		VOLUME_BASE_DIR_INPUT=""
 	fi
+
+	if [[ -z "$VOLUME_BASE_DIR_INPUT" ]]; then
+		VOLUME_BASE_DIR_INPUT="$DEFAULT_VOLUME_BASE_DIR"
+	fi
+else
+	VOLUME_BASE_DIR_INPUT="$CURRENT_VOLUME_BASE_DIR"
 fi
 
-set_env_value "VOLUME_BASE_DIR" "$VOLUME_BASE_DIR_INPUT"
+append_or_set_env_value "VOLUME_BASE_DIR" "$VOLUME_BASE_DIR_INPUT"
 echo "Using VOLUME_BASE_DIR=${VOLUME_BASE_DIR_INPUT}"
 
 PROXY_PORT="$(grep -E '^PROXY_PORT=' "$ENV_FILE" | sed -E 's/^PROXY_PORT=//' || true)"
@@ -82,11 +91,11 @@ if [[ -z "$PROXY_SCHEME" ]]; then
 fi
 
 if [[ -n "$MATRIX_HOST" ]]; then
-	append_default_if_missing "MATRIX_BASE_URL" "${PROXY_SCHEME}://${MATRIX_HOST}:${PROXY_PORT}"
+	append_or_set_env_value "MATRIX_BASE_URL" "${PROXY_SCHEME}://${MATRIX_HOST}:${PROXY_PORT}"
 fi
 
 if [[ -n "$RTC_HOST" ]]; then
-	append_default_if_missing "MATRIX_RTC_BASE_URL" "${PROXY_SCHEME}://${RTC_HOST}:${PROXY_PORT}"
+	append_or_set_env_value "MATRIX_RTC_BASE_URL" "${PROXY_SCHEME}://${RTC_HOST}:${PROXY_PORT}"
 fi
 
 set -a
