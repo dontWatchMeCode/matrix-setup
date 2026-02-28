@@ -176,6 +176,29 @@ rc_message:
   per_second: 0.5
   burst_count: 30
 
+rc_login:
+  address:
+    per_second: 50
+    burst_count: 200
+  account:
+    per_second: 50
+    burst_count: 200
+  failed_attempts:
+    per_second: 50
+    burst_count: 200
+
+rc_registration:
+  per_second: 10
+  burst_count: 50
+
+rc_invites:
+  per_room:
+    per_second: 10
+    burst_count: 50
+  per_user:
+    per_second: 10
+    burst_count: 50
+
 rc_delayed_event_mgmt:
   per_second: 1
   burst_count: 20
