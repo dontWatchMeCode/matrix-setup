@@ -4,10 +4,10 @@ Docker Compose stack for Synapse, Element Web, and Element Call behind Traefik. 
 
 ## Setup
 
-Requires Docker Compose, Bash, and OpenSSL. Traefik must be on the external Docker network `proxy`. Point the DNS names in `.env` at your HTTPS edge. The stack uses Traefik’s `web` entrypoint and does not terminate TLS.
+Requires Docker Compose, Bash, and OpenSSL. Traefik must be on the external Docker network `proxy`. Point the hostnames in `.env` at your HTTPS edge, which must terminate TLS and forward requests to Traefik’s `web` entrypoint.
 
 ```sh
-cp .env.example .env
+[ -f .env ] || cp .env.example .env
 # Set the hostnames in .env before running bootstrap.
 ./scripts/bootstrap.sh
 docker compose up -d
@@ -15,7 +15,7 @@ docker compose up -d
 
 Bootstrap fills in placeholder secrets and writes service configs under `generated/` in `VOLUME_BASE_DIR`.
 
-Allow TCP 443 at the HTTPS edge. LiveKit also needs TCP 7881 and UDP 50000–50100 by default; use `LIVEKIT_TCP_PORT` and `LIVEKIT_UDP_RANGE` from `.env` if you changed them.
+Allow TCP 443 at the HTTPS edge. For LiveKit, allow the ports in `.env` (TCP 7881 and UDP 50000–50100 by default). After changing `LIVEKIT_UDP_RANGE`, rerun bootstrap, then apply it with `docker compose up -d`.
 
 ## First admin
 
@@ -25,3 +25,5 @@ docker compose exec synapse register_new_matrix_user -u admin -a \
 ```
 
 Enter a password when prompted, then sign in at the Element Web hostname. See [`docker-compose.yml`](docker-compose.yml) for the Traefik routes.
+
+New users need a registration token to sign up.
