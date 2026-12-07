@@ -1,63 +1,27 @@
-# Matrix + Element Call (Docker Compose with Traefik)
+# Matrix Setup
 
-This setup is designed for an external Traefik container:
-- No TLS termination in this stack
-- Services are attached to external Docker network `proxy`
+Docker Compose stack for Synapse, Element Web, and Element Call behind Traefik. LiveKit and its JWT service handle calls. Synapse Admin provides a web admin UI.
 
-Services:
-- Synapse (Matrix homeserver)
-- MatrixRTC backend (LiveKit + lk-jwt-service)
-- Element Web
-- Element Call (`ghcr.io/element-hq/element-call`)
-- Synapse Admin (`awesometechnologies/synapse-admin`)
+## Setup
 
-## 1) Prepare
+Requires Docker Compose, Bash, and OpenSSL. Traefik must be on the external Docker network `proxy`. Point the DNS names in `.env` at your HTTPS edge. The stack uses Traefik’s `web` entrypoint and does not terminate TLS.
 
-```bash
+```sh
+cp .env.example .env
+# Set the hostnames in .env before running bootstrap.
 ./scripts/bootstrap.sh
-```
-
-## 2) Start
-
-```bash
 docker compose up -d
 ```
 
-## 3) Firewall (UFW)
+Bootstrap fills in placeholder secrets and writes service configs under `generated/` in `VOLUME_BASE_DIR`.
 
-Open required firewall ports (default values):
+Allow TCP 443 at the HTTPS edge. LiveKit also needs TCP 7881 and UDP 50000–50100 by default; use `LIVEKIT_TCP_PORT` and `LIVEKIT_UDP_RANGE` from `.env` if you changed them.
 
-```bash
-sudo ufw allow 443/tcp && sudo ufw allow 7881/tcp && sudo ufw allow 50000:50100/udp
-```
+## First admin
 
-If you changed `LIVEKIT_TCP_PORT` or `LIVEKIT_UDP_RANGE` in `.env`, use those values instead.
-
-## 4) Create first admin user
-
-```bash
-docker compose exec synapse register_new_matrix_user \
-  -u admin -p 'change-this-password' -a \
+```sh
+docker compose exec synapse register_new_matrix_user -u admin -a \
   -c /data/homeserver.yaml http://localhost:8008
 ```
 
-## Routing model
-
-- `https://$MATRIX_SERVER_NAME` -> Synapse (`/_matrix`, `/_synapse/client`)
-- `https://$MATRIX_RTC_HOSTNAME/livekit/jwt` -> lk-jwt-service
-- `https://$MATRIX_RTC_HOSTNAME/livekit/sfu` -> LiveKit
-- `https://$ELEMENT_WEB_HOSTNAME` -> Element Web
-- `https://$ELEMENT_CALL_HOSTNAME` -> Element Call
-- `https://$SYNAPSE_ADMIN_HOSTNAME` -> Synapse Admin
-
-## Generated files
-
-- `generated/synapse/homeserver.yaml`
-- `generated/livekit/livekit.yaml`
-- `generated/element-web/config.json`
-- `generated/element-call/config.json`
-- `generated/synapse-admin/config.json`
-
-## Important note
-
-This stack expects HTTPS hostnames at the edge proxy and uses those in generated client configs.
+Enter a password when prompted, then sign in at the Element Web hostname. See [`docker-compose.yml`](docker-compose.yml) for the Traefik routes.
