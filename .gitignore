@@ -1,2 +1,4 @@
 .env
 generated/
+synapse_data/
+postgres_data/
