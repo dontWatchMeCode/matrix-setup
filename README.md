@@ -27,3 +27,7 @@ docker compose exec synapse register_new_matrix_user -u admin -a \
 Enter a password when prompted, then sign in at the Element Web hostname. See [`docker-compose.yml`](docker-compose.yml) for the Traefik routes.
 
 New users need a registration token to sign up.
+
+## License
+
+MIT, see [LICENSE](LICENSE).
